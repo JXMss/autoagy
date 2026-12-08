@@ -23,8 +23,11 @@ const BIN = path.join(INSTALLED, 'bin', 'autoagy.mjs');
 const args = new Set(process.argv.slice(2));
 const dryRun = args.has('--dry-run');
 
-function run(command, commandArgs, { allowFailure = false } = {}) {
-  const res = spawnSync(command, commandArgs, { stdio: 'inherit', shell: process.platform === 'win32' });
+function run(command, commandArgs, { allowFailure = false, shell = false } = {}) {
+  const argsForSpawn = shell && process.platform === 'win32'
+    ? commandArgs.map((a) => (/[\s"&|<>^()]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a))
+    : commandArgs;
+  const res = spawnSync(command, argsForSpawn, { stdio: 'inherit', shell });
   if (res.status !== 0 && !allowFailure) throw new Error(`${command} ${commandArgs.join(' ')} failed (exit ${res.status ?? res.error?.message})`);
   return res.status === 0;
 }
@@ -44,7 +47,7 @@ function install() {
     return;
   }
   if (agyAvailable()) {
-    run('agy', ['plugin', 'install', SOURCE]);
+    run('agy', ['plugin', 'install', SOURCE], { shell: process.platform === 'win32' });
   } else {
     console.log('`agy` not found on PATH; copying the plugin directory instead.');
     fs.rmSync(INSTALLED, { recursive: true, force: true });
@@ -126,7 +129,7 @@ function uninstall() {
     console.log(`${dryRun ? 'Would remove' : 'Removed'} the tripwire${tripwire.script ? ` (${tripwire.path ?? registeredTripwirePath(userHome) ?? tripwirePath(autoagyHome)})` : ''}${tripwire.registration ? ` from ${userHooksPath(userHome)}` : ''}`);
   }
   if (dryRun) return console.log(`(dry run) would remove ${INSTALLED}`);
-  if (!(agyAvailable() && run('agy', ['plugin', 'uninstall', 'autoagy'], { allowFailure: true }))) {
+  if (!(agyAvailable() && run('agy', ['plugin', 'uninstall', 'autoagy'], { allowFailure: true, shell: process.platform === 'win32' }))) {
     fs.rmSync(INSTALLED, { recursive: true, force: true });
   }
   if (args.has('--purge')) {
